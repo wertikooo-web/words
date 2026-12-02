@@ -1,4 +1,4 @@
-const CACHE_NAME = 'slovo-shell-v1';
+const CACHE_NAME = 'slovo-shell-v2';
 const APP_FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -20,3 +20,4 @@ self.addEventListener('fetch', (event) => {
     return response;
   })));
 });
+

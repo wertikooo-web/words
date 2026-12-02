@@ -18,9 +18,9 @@
         <span><b>Слово</b><small>карточки для речи</small></span>
       </a>
       <div class="top-actions">
-        <label class="language-chip" for="speechLanguage" title="Язык распознавания речи">
+        <label class="language-chip" for="speechLanguage" title="Выбери язык ответа">
           <span class="language-dot"></span>
-          <select id="speechLanguage" aria-label="Язык, на котором вы произносите слова">
+          <select id="speechLanguage" aria-label="Язык, на котором ты отвечаешь">
             <option value="en-US">English</option>
             <option value="ro-RO">Română</option>
             <option value="ru-RU">Русский</option>
@@ -29,6 +29,22 @@
             <option value="de-DE">Deutsch</option>
             <option value="ja-JP">日本語</option>
             <option value="it-IT">Italiano</option>
+            <option value="uk-UA">Українська</option>
+            <option value="pt-PT">Português</option>
+            <option value="tr-TR">Türkçe</option>
+            <option value="pl-PL">Polski</option>
+            <option value="nl-NL">Nederlands</option>
+            <option value="sv-SE">Svenska</option>
+            <option value="da-DK">Dansk</option>
+            <option value="nb-NO">Norsk</option>
+            <option value="fi-FI">Suomi</option>
+            <option value="el-GR">Ελληνικά</option>
+            <option value="ar-SA">العربية</option>
+            <option value="hi-IN">हिन्दी</option>
+            <option value="id-ID">Bahasa Indonesia</option>
+            <option value="ko-KR">한국어</option>
+            <option value="zh-CN">中文</option>
+            <option value="vi-VN">Tiếng Việt</option>
           </select>
         </label>
         <button class="icon-button install-button" id="installButton" type="button" aria-label="Установить приложение" title="Установить приложение" hidden>
@@ -48,6 +64,22 @@
             <span aria-hidden="true">＋</span><span>Мой список</span>
           </button>
         </div>
+
+        <section class="practice-mode" aria-label="Режим тренировки">
+          <div class="mode-switch" role="group" aria-label="Выбери режим">
+            <button class="mode-option active" id="pronunciationMode" type="button" aria-pressed="true">Произношение</button>
+            <button class="mode-option" id="translationMode" type="button" aria-pressed="false">Перевод</button>
+          </div>
+          <div class="translation-options" id="translationOptions" hidden>
+            <label class="language-select-label" for="frontLanguage">На карточке</label>
+            <select id="frontLanguage" aria-label="Язык слова на карточке">
+              <option value="en-US">English</option><option value="ro-RO">Română</option><option value="ru-RU">Русский</option><option value="es-ES">Español</option><option value="fr-FR">Français</option><option value="de-DE">Deutsch</option><option value="ja-JP">日本語</option><option value="it-IT">Italiano</option><option value="uk-UA">Українська</option><option value="pt-PT">Português</option><option value="tr-TR">Türkçe</option><option value="pl-PL">Polski</option><option value="nl-NL">Nederlands</option><option value="sv-SE">Svenska</option><option value="da-DK">Dansk</option><option value="nb-NO">Norsk</option><option value="fi-FI">Suomi</option><option value="el-GR">Ελληνικά</option><option value="ar-SA">العربية</option><option value="hi-IN">हिन्दी</option><option value="id-ID">Bahasa Indonesia</option><option value="ko-KR">한국어</option><option value="zh-CN">中文</option><option value="vi-VN">Tiếng Việt</option>
+            </select>
+            <button class="swap-language" id="swapDirection" type="button" aria-label="Поменять языки местами" title="Поменять языки местами">⇄</button>
+            <div class="answer-language"><small>Отвечаешь</small><strong id="answerLanguageName">English</strong></div>
+          </div>
+          <p class="mode-hint" id="modeHint">Произнеси слово с карточки на выбранном языке.</p>
+        </section>
 
         <div class="deck-strip">
           <div class="deck-meta"><span class="deck-icon">✳</span><div><strong id="deckName">Мои слова</strong><small id="deckCount">0 карточек</small></div></div>
@@ -100,7 +132,7 @@
             <button type="submit" aria-label="Проверить ответ">↗</button>
           </form>
           <p class="heard-result" id="heardResult" hidden></p>
-          <div class="practice-footer"><span><kbd>⏎</kbd> ответить текстом</span><button id="stopButton" type="button">Закончить круг <span aria-hidden="true">↗</span></button></div>
+          <div class="practice-footer"><span>Удерживай микрофон · отпусти, чтобы проверить</span><button id="stopButton" type="button">Закончить круг <span aria-hidden="true">↗</span></button></div>
         </section>
 
         <div class="quick-stats" aria-label="Результат">
@@ -123,7 +155,7 @@
 
         <div class="library-panel" id="pastePanel" role="tabpanel" aria-labelledby="pasteTab">
           <label class="field-label" for="wordInput">Одно слово или фраза — одна строка</label>
-          <textarea id="wordInput" rows="8" placeholder="Например:\nhello\nthank you\nbeautiful\n\nМожно добавить варианты через |\nhello | hullo"></textarea>
+          <textarea id="wordInput" rows="8" placeholder="Слова для произношения:\nhello\nthank you\n\nПары для режима перевода:\nhello — привет\nthank you — спасибо\n\n| добавляет вариант ответа"></textarea>
           <div class="input-note"><span class="note-icon">i</span> Можно просто вставить список из заметок или сообщения.</div>
           <button class="primary-button full-button" id="loadTextButton" type="button">Добавить в карточки <span>↗</span></button>
         </div>
@@ -158,7 +190,16 @@
           </div>
           <p class="level-note" id="levelNote">A1 · самые нужные слова для начала</p>
           <button class="primary-button full-button" id="generateButton" type="button">Собрать карточки <span>✦</span></button>
-          <p class="source-note">Сейчас здесь небольшая встроенная подборка для примера. Генерация новых наборов ИИ потребует подключить отдельный языковой сервис.</p>
+          <p class="source-note">Встроенные слова уже находятся в приложении. Ниже можно отдельно скачать слова из открытого набора GitHub.</p>
+          <div class="online-pack">
+            <p class="field-label">Скачать до 50 слов из интернета</p>
+            <label class="field-label" for="onlineLanguage">Язык перевода</label>
+            <select class="select-field" id="onlineLanguage">
+              <option value="de">Deutsch</option><option value="es">Español</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="tr">Türkçe</option><option value="hi">हिन्दी</option><option value="vi">Tiếng Việt</option><option value="zh-CN">中文</option>
+            </select>
+            <button class="primary-button full-button" id="downloadWordsButton" type="button">Скачать до 50 слов <span>↓</span></button>
+            <p class="source-note">Это случайные слова выбранного уровня, не по теме. Нужны интернет и английский. Русского и румынского перевода пока нет. Переводы созданы ИИ и иногда могут ошибаться. <a href="https://github.com/dnizfor/vocabulary-flashcard-dataset" target="_blank" rel="noreferrer">Посмотреть источник и лицензию</a>.</p>
+          </div>
         </div>
 
         <section class="saved-deck" id="savedDeckSection">
@@ -166,12 +207,26 @@
           <div class="saved-words" id="savedWords"><p class="empty-list">Здесь пока нет слов.</p></div>
         </section>
       </section>
+
+      <section class="screen progress-screen" id="progressScreen" aria-labelledby="progressTitle" hidden>
+        <div class="screen-top"><button class="back-button" type="button" data-open="practiceScreen" aria-label="Назад к тренировке">←</button><div><p class="eyebrow">ТЫ УЖЕ ПРОШЁЛ</p><h1 id="progressTitle">Мой прогресс</h1></div><span class="library-mark">↗</span></div>
+        <div class="progress-overview">
+          <article class="progress-metric"><span>Попыток</span><strong id="progressAttempts">0</strong></article>
+          <article class="progress-metric"><span>Совпало</span><strong id="progressAccuracy">0%</strong></article>
+          <article class="progress-metric"><span>Слов пробовал</span><strong id="progressWordCount">0</strong></article>
+        </div>
+        <p class="progress-local-note">Слова и успехи сохраняются только в этом браузере на этом устройстве.</p>
+        <section class="progress-words-card">
+          <div class="saved-heading"><div><p class="eyebrow">ИСТОРИЯ ТРЕНИРОВОК</p><h2>Последние слова</h2></div><button class="text-button" id="clearProgressButton" type="button">Очистить</button></div>
+          <div id="progressWordList" class="progress-word-list"><p class="empty-list">Начни тренировку — здесь появятся результаты.</p></div>
+        </section>
+      </section>
     </main>
 
     <nav class="bottom-nav" aria-label="Разделы приложения">
       <button class="bottom-nav-button active" type="button" data-open="practiceScreen"><span>◌</span><small>Тренировка</small></button>
       <button class="bottom-nav-button" type="button" data-open="libraryScreen"><span>＋</span><small>Мои слова</small></button>
-      <button class="bottom-nav-button" type="button" id="navShuffleButton"><span>⤨</span><small>Перемешать</small></button>
+      <button class="bottom-nav-button" type="button" data-open="progressScreen"><span>↗</span><small>Прогресс</small></button>
     </nav>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
@@ -180,3 +235,4 @@
   <script defer src="app.js"></script>
 </body>
 </html>
+

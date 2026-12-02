@@ -11,6 +11,13 @@ const state = {
   selectedLevel: 'A1',
   recognition: null,
   advanceTimer: null,
+  mode: 'pronunciation',
+  reversed: false,
+  listening: false,
+  holdActive: false,
+  pendingTranscript: '',
+  suppressMicClick: false,
+  progress: {},
 };
 
 const levelNotes = {
@@ -63,6 +70,9 @@ const wordBank = {
 };
 
 const topicNames = { daily: 'Каждый день', travel: 'Путешествия', food: 'Еда и кафе', work: 'Работа', feelings: 'Чувства и мнения' };
+const onlineVocabularyUrl = 'https://raw.githubusercontent.com/dnizfor/vocabulary-flashcard-dataset/main/data/data.json';
+const speechLocaleByTranslation = { de: 'de-DE', es: 'es-ES', pl: 'pl-PL', ja: 'ja-JP', ko: 'ko-KR', tr: 'tr-TR', hi: 'hi-IN', vi: 'vi-VN', 'zh-CN': 'zh-CN' };
+const translationBySpeechLocale = Object.fromEntries(Object.entries(speechLocaleByTranslation).map(([code, locale]) => [locale, code]));
 const status = (message, kind = '') => {
   $('statusText').textContent = message;
   $('statusLine').className = `status-line ${kind}`.trim();
@@ -84,8 +94,100 @@ function saveState() {
     repeat: $('repeatToggle').checked,
     shuffled: state.shuffled,
     level: state.selectedLevel,
+    mode: state.mode,
+    reversed: state.reversed,
+    frontLanguage: $('frontLanguage').value,
   };
   try { localStorage.setItem('slovo-trainer-v1', JSON.stringify(snapshot)); } catch { /* Private mode may disable storage. */ }
+}
+
+function answerFor(card) {
+  if (!card) return '';
+  if (state.mode !== 'translation' || !card.paired) return card?.word || '';
+  if (state.reversed) return card.word;
+  return translationForLocale(card, $('speechLanguage').value);
+}
+
+function visibleWord(card) {
+  return state.mode === 'translation' && card?.paired && state.reversed
+    ? translationForLocale(card, $('frontLanguage').value)
+    : card?.word || '';
+}
+
+function translationForLocale(card, locale) {
+  if (Array.isArray(card.translations) && card.translations.length) {
+    const code = translationBySpeechLocale[locale];
+    return card.translations.find((item) => item.language === code)?.translation || '';
+  }
+  return locale === card.answerLanguage ? card.answer || '' : '';
+}
+
+function progressKey(card) {
+  return [card.word, card.answer || ''].map(normalise).sort().join('::');
+}
+
+function saveProgress() {
+  try { localStorage.setItem('slovo-progress-v1', JSON.stringify(state.progress)); } catch { /* Private mode may disable storage. */ }
+  renderProgress();
+}
+
+function recordAttempt(card, hit) {
+  const key = progressKey(card);
+  const item = state.progress[key] || { word: card.word, answer: card.answer || '', attempts: 0, correct: 0, wrong: 0, last: 0 };
+  item.attempts += 1;
+  item[hit ? 'correct' : 'wrong'] += 1;
+  item.last = Date.now();
+  state.progress[key] = item;
+  saveProgress();
+}
+
+function renderProgress() {
+  const entries = Object.values(state.progress).sort((a, b) => b.last - a.last);
+  const attempts = entries.reduce((sum, item) => sum + item.attempts, 0);
+  const correct = entries.reduce((sum, item) => sum + item.correct, 0);
+  $('progressAttempts').textContent = attempts;
+  $('progressAccuracy').textContent = `${attempts ? Math.round(correct / attempts * 100) : 0}%`;
+  $('progressWordCount').textContent = entries.length;
+  const list = $('progressWordList');
+  if (!entries.length) {
+    list.innerHTML = '<p class="empty-list">Начни тренировку — здесь появятся результаты.</p>';
+    return;
+  }
+  list.replaceChildren();
+  entries.slice(0, 20).forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'progress-word-row';
+    const label = document.createElement('strong');
+    label.textContent = item.answer ? `${item.word} ↔ ${item.answer}` : item.word;
+    const detail = document.createElement('span');
+    detail.textContent = `${item.correct}/${item.attempts} верно`;
+    const bar = document.createElement('i');
+    bar.style.setProperty('--accuracy', `${Math.round(item.correct / item.attempts * 100)}%`);
+    row.append(label, detail, bar); list.append(row);
+  });
+}
+
+function languageName(value) {
+  return $('speechLanguage').selectedOptions[0]?.textContent || value;
+}
+
+function updateModeUI() {
+  const translating = state.mode === 'translation';
+  $('pronunciationMode').classList.toggle('active', !translating);
+  $('translationMode').classList.toggle('active', translating);
+  $('pronunciationMode').setAttribute('aria-pressed', String(!translating));
+  $('translationMode').setAttribute('aria-pressed', String(translating));
+  $('translationOptions').hidden = !translating;
+  $('answerLanguageName').textContent = languageName($('speechLanguage').value);
+  const hasPairs = state.cards.some((card) => card.paired && card.answer);
+  const card = activeCard();
+  $('modeHint').textContent = !translating
+    ? 'Произнеси слово с карточки на выбранном языке.'
+    : !hasPairs
+      ? 'Для перевода добавляй пары строкой: hello — привет.'
+      : card?.paired && !answerFor(card)
+        ? `У этой пары нет перевода на «${languageName($('speechLanguage').value)}». Выбери язык, который есть в наборе.`
+        : `Назови перевод на языке «${languageName($('speechLanguage').value)}».`;
 }
 
 function normalise(value) {
@@ -113,7 +215,10 @@ function activeCard() {
 
 function renderCard() {
   const card = activeCard();
-  $('flashcard').classList.remove('flipped');
+  $('flashcard').classList.remove('flipped', 'wrong');
+  $('micButton').classList.remove('listening');
+  $('micLabel').textContent = 'Скажи слово';
+  $('micSubLabel').textContent = 'Удерживай, пока говоришь';
   $('heardResult').hidden = true;
   $('heardResult').textContent = '';
   $('answerInput').value = '';
@@ -126,13 +231,18 @@ function renderCard() {
     $('micButton').disabled = true;
     status(state.cards.length ? 'Круг завершён. Можешь начать новый круг или добавить слова.' : 'Нажми «Мой список», чтобы добавить слова.');
   } else {
-    $('wordText').textContent = card.word;
-    $('wordHint').textContent = card.aliases.length ? 'Произнеси слово с карточки' : 'Произнеси это слово вслух';
+    $('wordText').textContent = visibleWord(card);
+    const translationUnavailable = state.mode === 'translation' && (!card.paired || !answerFor(card) || !visibleWord(card));
+    $('wordHint').textContent = translationUnavailable
+      ? card.paired ? 'Перевод на выбранный язык отсутствует' : 'У этой карточки пока нет перевода'
+      : state.mode === 'translation' ? `Произнеси перевод на языке «${languageName($('speechLanguage').value)}»` : 'Произнеси это слово вслух';
     $('cardCategory').textContent = card.topic ? card.topic.toLocaleUpperCase() : 'ТВОЯ КАРТОЧКА';
     $('cardLevel').textContent = card.level ? `${card.level} · ТВОЙ УРОВЕНЬ` : 'ПРОИЗНЕСИ СЛОВО';
     $('cardPosition').textContent = `${String(state.position + 1).padStart(2, '0')} / ${String(state.order.length).padStart(2, '0')}`;
-    $('micButton').disabled = false;
-    status('Нажми на микрофон и произнеси слово');
+    $('micButton').disabled = translationUnavailable;
+    status(translationUnavailable
+      ? card.paired ? 'Выбери язык, перевод на который есть в этом наборе.' : 'Добавь пары «слово — перевод», чтобы проверять перевод.'
+      : 'Удерживай микрофон, говори и отпусти, чтобы проверить');
   }
   $('correctCount').textContent = state.correct;
   $('streakCount').textContent = state.streak;
@@ -140,7 +250,9 @@ function renderCard() {
   $('deckCount').textContent = `${state.cards.length} ${wordForm(state.cards.length)}`;
   $('savedDeckCount').textContent = state.cards.length;
   $('savedDeckTitle').childNodes[0].textContent = `${$('deckName').textContent} `;
+  updateModeUI();
   renderWordPills();
+  renderProgress();
 }
 
 function wordForm(count) {
@@ -162,7 +274,7 @@ function renderWordPills() {
     const pill = document.createElement('span');
     pill.className = 'word-pill';
     const label = document.createElement('span');
-    label.textContent = card.word;
+    label.textContent = card.answer ? `${card.word} — ${card.answer}` : card.word;
     const remove = document.createElement('button');
     remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', `Удалить ${card.word}`);
     remove.addEventListener('click', () => {
@@ -182,21 +294,33 @@ function parseLines(text, meta = {}) {
   const seen = new Set();
   for (const line of lines) {
     const parts = line.split('|').map((item) => item.trim()).filter(Boolean);
-    const word = parts[0];
+    const pairParts = parts[0].split(/\s*(?:—|–|->|→|=)\s*/, 2).map((part) => part.trim());
+    const word = pairParts[0];
+    const answer = pairParts.length > 1 ? pairParts[1] : '';
     const key = normalise(word);
     if (!word || !key || seen.has(key)) continue;
     seen.add(key);
-    found.push({ word, aliases: parts.slice(1), topic: meta.topic || '', level: meta.level || '' });
+    found.push({ word, answer, paired: Boolean(answer), aliases: parts.slice(1), topic: meta.topic || '', level: meta.level || '' });
   }
   return found;
 }
 
 function setDeck(cards, name) {
   if (!cards.length) { toast('Список пустой. Добавь хотя бы одно слово.'); return; }
-  state.cards = cards;
+  const pairedCount = cards.filter((card) => card.paired && card.answer).length;
+  if (pairedCount && pairedCount !== cards.length) {
+    toast('В одном наборе должны быть либо только слова, либо пары «слово — перевод». Поправь список и попробуй ещё раз.');
+    return;
+  }
+  const currentSpeechLanguage = $('speechLanguage').value;
+  state.cards = cards.map((card) => card.paired && !card.translations?.length
+    ? { ...card, answerLanguage: card.answerLanguage || currentSpeechLanguage }
+    : card);
   state.shuffled = $('shuffleButton').getAttribute('aria-pressed') === 'true';
   state.order = makeOrder();
   state.position = 0; state.round = 1; state.correct = 0; state.streak = 0;
+  state.mode = cards.some((card) => card.paired) ? 'translation' : 'pronunciation';
+  state.reversed = false;
   $('deckName').textContent = name;
   saveState(); renderCard(); showScreen('practiceScreen');
   toast(`Готово: ${cards.length} ${wordForm(cards.length)}. Произноси по одной.`);
@@ -205,18 +329,30 @@ function setDeck(cards, name) {
 function checkAnswer(answer, source = 'голос') {
   const card = activeCard();
   if (!card) return;
+  if (state.mode === 'translation' && !card.paired) { toast('У этой карточки нет перевода. Добавь строку «слово — перевод».'); return; }
+  if (state.mode === 'translation' && !answerFor(card)) { toast('Для этой пары нет перевода на выбранный язык.'); return; }
   const transcript = String(answer || '').trim();
   $('heardResult').hidden = false;
   $('heardResult').textContent = source === 'голос' ? `Я услышал: «${transcript || 'ничего'}»` : `Твой ответ: «${transcript}»`;
-  const accepted = [card.word, ...card.aliases].map(normalise).filter(Boolean);
+  const expected = answerFor(card);
+  const accepted = (state.mode === 'translation' && card.paired ? [expected] : [card.word, ...card.aliases]).map(normalise).filter(Boolean);
   const said = normalise(transcript);
   const hit = Boolean(said && accepted.includes(said));
+  state.listening = false;
+  state.holdActive = false;
+  state.pendingTranscript = '';
+  recordAttempt(card, hit);
   if (!hit) {
     state.streak = 0;
     $('streakCount').textContent = '0';
-    status(transcript ? 'Не совпало. Скажи ещё раз или введи ответ вручную.' : 'Я не расслышал слово. Попробуй ещё раз.', 'error');
+    $('flashcard').classList.remove('flipped');
+    $('flashcard').classList.add('wrong');
+    status(transcript ? `Не совпало. Правильный ответ: «${expected}». Попробуй ещё раз.` : 'Я не расслышал слово. Попробуй ещё раз.', 'error');
     $('micButton').classList.remove('listening');
     $('micLabel').textContent = 'Попробовать ещё раз';
+    playFeedbackTone(false);
+    if (navigator.vibrate) navigator.vibrate([70, 45, 70]);
+    window.setTimeout(() => $('flashcard').classList.remove('wrong'), 550);
     return;
   }
   state.correct += 1; state.streak += 1;
@@ -227,7 +363,8 @@ function checkAnswer(answer, source = 'голос') {
   $('micButton').classList.remove('listening');
   $('micLabel').textContent = 'Верно!';
   status('Точно! Карточка переворачивается.', 'success');
-  playSuccessTone();
+  playFeedbackTone(true);
+  if (navigator.vibrate) navigator.vibrate(35);
   window.clearTimeout(state.advanceTimer);
   state.advanceTimer = window.setTimeout(advanceCard, 1150);
 }
@@ -245,22 +382,34 @@ function advanceCard() {
   renderCard();
 }
 
-function playSuccessTone() {
+function unlockAudio() {
   try {
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!Audio) return;
-    const context = new Audio();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(740, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(990, context.currentTime + 0.11);
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.11, context.currentTime + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.22);
-    oscillator.connect(gain); gain.connect(context.destination);
-    oscillator.start(); oscillator.stop(context.currentTime + 0.23);
-    oscillator.onended = () => context.close();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!state.audioContext || state.audioContext.state === 'closed') state.audioContext = new AudioContextClass();
+    if (state.audioContext.state === 'suspended') state.audioContext.resume().catch(() => {});
+  } catch { /* Visual feedback still works if audio is blocked. */ }
+}
+
+function playFeedbackTone(success) {
+  try {
+    unlockAudio();
+    const context = state.audioContext;
+    if (!context) return;
+    const play = () => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(success ? 740 : 300, context.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(success ? 990 : 220, context.currentTime + 0.11);
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.11, context.currentTime + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + (success ? 0.22 : 0.32));
+      oscillator.connect(gain); gain.connect(context.destination);
+      oscillator.start(); oscillator.stop(context.currentTime + (success ? 0.23 : 0.33));
+    };
+    if (context.state === 'suspended') context.resume().then(play).catch(() => {});
+    else play();
   } catch { /* Audio is a small extra; the visual success state still works. */ }
 }
 
@@ -280,19 +429,33 @@ function startListening() {
   recognition.maxAlternatives = 4;
   recognition.continuous = false;
   recognition.onstart = () => {
+    if (state.recognition !== recognition) return;
+    state.listening = true;
     $('micButton').classList.add('listening');
     $('micLabel').textContent = 'Слушаю тебя…';
-    $('micSubLabel').textContent = 'Произнеси слово один раз';
+    $('micSubLabel').textContent = 'Отпусти, когда закончишь';
     status('Говори сейчас', 'success');
   };
   recognition.onresult = (event) => {
+    if (state.recognition !== recognition || recognition.__handled) return;
     const alternatives = Array.from(event.results[0] || []).map((result) => result.transcript);
     const card = activeCard();
-    const accepted = card ? [card.word, ...card.aliases].map(normalise) : [];
+    const accepted = card ? (state.mode === 'translation' && card.paired ? [normalise(answerFor(card))] : [card.word, ...card.aliases].map(normalise)) : [];
     const matching = alternatives.find((item) => accepted.includes(normalise(item)));
-    checkAnswer(matching || alternatives[0] || '', 'голос');
+    const transcript = matching || alternatives[0] || '';
+    if (state.holdActive) {
+      state.pendingTranscript = transcript;
+      $('micLabel').textContent = 'Отпусти для проверки';
+      $('micSubLabel').textContent = 'Ответ услышан';
+      status('Я услышал ответ. Отпусти кнопку, чтобы проверить.', 'success');
+      return;
+    }
+    recognition.__handled = true;
+    checkAnswer(transcript, 'голос');
   };
   recognition.onerror = (event) => {
+    if (state.recognition !== recognition) return;
+    state.listening = false;
     $('micButton').classList.remove('listening');
     $('micLabel').textContent = 'Скажи слово';
     const messages = { 'not-allowed': 'Разреши доступ к микрофону в браузере.', 'no-speech': 'Я не услышал речь. Попробуй чуть громче.', 'network': 'Распознавание сейчас недоступно. Попробуй ещё раз или напиши ответ.' };
@@ -300,12 +463,43 @@ function startListening() {
     $('micSubLabel').textContent = 'Можно также ввести ответ текстом';
   };
   recognition.onend = () => {
+    if (state.recognition !== recognition) return;
+    state.listening = false;
     $('micButton').classList.remove('listening');
+    if (state.holdActive && state.pendingTranscript) {
+      $('micButton').classList.add('listening');
+      $('micLabel').textContent = 'Отпусти для проверки';
+      $('micSubLabel').textContent = 'Ответ услышан';
+      return;
+    }
     if ($('micLabel').textContent === 'Слушаю тебя…') $('micLabel').textContent = 'Скажи слово';
-    if ($('micSubLabel').textContent === 'Произнеси слово один раз') $('micSubLabel').textContent = 'Нажми, когда будешь готов';
+    if ($('micSubLabel').textContent === 'Отпусти, когда закончишь') $('micSubLabel').textContent = 'Удерживай, пока говоришь';
   };
+  state.listening = true;
+  $('micButton').classList.add('listening');
+  $('micLabel').textContent = 'Слушаю тебя…';
+  $('micSubLabel').textContent = 'Отпусти, когда закончишь';
   try { recognition.start(); }
-  catch { status('Микрофон ещё занят. Подожди секунду и попробуй снова.', 'error'); }
+  catch { state.listening = false; $('micButton').classList.remove('listening'); status('Микрофон ещё занят. Подожди секунду и попробуй снова.', 'error'); }
+}
+
+function stopListening() {
+  if (!state.holdActive) return;
+  state.holdActive = false;
+  const transcript = state.pendingTranscript;
+  state.pendingTranscript = '';
+  if (transcript && state.recognition) {
+    state.recognition.__handled = true;
+    try { state.recognition.stop(); } catch { /* The browser may already be stopping it. */ }
+    checkAnswer(transcript, 'голос');
+    return;
+  }
+  if (!state.recognition || !state.listening) return;
+  state.listening = false;
+  $('micLabel').textContent = 'Проверяю…';
+  $('micSubLabel').textContent = 'Сверяю твой ответ';
+  status('Проверяю ответ…');
+  try { state.recognition.stop(); } catch { /* The browser may already be stopping it. */ }
 }
 
 function showScreen(id) {
@@ -316,6 +510,7 @@ function showScreen(id) {
   }
   document.querySelectorAll('.bottom-nav-button[data-open]').forEach((button) => button.classList.toggle('active', button.dataset.open === id));
   if (id === 'libraryScreen') renderWordPills();
+  if (id === 'progressScreen') renderProgress();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -333,12 +528,16 @@ function loadSaved() {
   try {
     const saved = JSON.parse(localStorage.getItem('slovo-trainer-v1') || 'null');
     if (!saved || !Array.isArray(saved.cards)) return;
-    state.cards = saved.cards.filter((card) => card && typeof card.word === 'string' && card.word.trim());
+    state.cards = saved.cards.filter((card) => card && typeof card.word === 'string' && card.word.trim())
+      .map((card) => ({ ...card, answer: card.answer || '', paired: Boolean(card.paired || card.answer), aliases: Array.isArray(card.aliases) ? card.aliases : [] }));
     $('deckName').textContent = saved.deckName || 'Мои слова';
     $('speechLanguage').value = saved.language || 'en-US';
     $('repeatToggle').checked = saved.repeat !== false;
     state.shuffled = Boolean(saved.shuffled);
     state.selectedLevel = saved.level || 'A1';
+    state.mode = saved.mode === 'translation' ? 'translation' : 'pronunciation';
+    state.reversed = Boolean(saved.reversed);
+    if (saved.frontLanguage) $('frontLanguage').value = saved.frontLanguage;
     $('shuffleButton').setAttribute('aria-pressed', String(state.shuffled));
     state.order = makeOrder();
     document.querySelectorAll('[data-level]').forEach((button) => button.classList.toggle('selected', button.dataset.level === state.selectedLevel));
@@ -395,13 +594,85 @@ async function recognisePhoto(file) {
   }
 }
 
+async function downloadOnlineWords() {
+  const button = $('downloadWordsButton');
+  const level = state.selectedLevel;
+  const target = $('onlineLanguage').value;
+  if (level === 'C2') { toast('В открытом наборе есть уровни A1–C1. Для C2 выбери встроенную тему или свой список.'); return; }
+  button.disabled = true;
+  button.dataset.original = button.textContent;
+  button.textContent = 'Загружаю слова…';
+  try {
+    let dataset = null;
+    try {
+      const response = await fetch(onlineVocabularyUrl, { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const raw = await response.json();
+      if (!Array.isArray(raw)) throw new Error('Unexpected dataset format');
+      dataset = raw.filter((item) => item && typeof item.word === 'string').map((item) => ({
+        word: item.word.trim(), level: item.level, type: String(item.type || '').toLowerCase(),
+        translations: Array.isArray(item.translations) ? item.translations.map((entry) => ({ language: entry.language, translation: String(entry.translation || '').trim() })) : [],
+      }));
+      try { localStorage.setItem('slovo-online-dataset-v1', JSON.stringify(dataset)); } catch { /* Keep using downloaded words if storage is full. */ }
+    } catch (networkError) {
+      const saved = localStorage.getItem('slovo-online-dataset-v1');
+      if (!saved) throw networkError;
+      dataset = JSON.parse(saved);
+      toast('Интернет не ответил — использую ранее скачанные слова.');
+    }
+    const matches = dataset.filter((item) => {
+      const translation = item.translations.find((entry) => entry.language === target)?.translation;
+      return item.level === level && Boolean(item.word && translation);
+    });
+    for (let i = matches.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [matches[i], matches[j]] = [matches[j], matches[i]];
+    }
+    const cards = matches.slice(0, 50).map((item) => ({
+      word: item.word,
+      answer: item.translations.find((entry) => entry.language === target).translation,
+      paired: true, aliases: [], translations: item.translations, topic: 'Открытый набор · GitHub', level: item.level,
+    }));
+    if (!cards.length) throw new Error('Для этого сочетания уровня и языка нет слов.');
+    $('frontLanguage').value = 'en-US';
+    $('speechLanguage').value = speechLocaleByTranslation[target];
+    state.mode = 'translation';
+    state.reversed = false;
+    saveState();
+    setDeck(cards, `Онлайн · ${level} · ${languageName($('speechLanguage').value)}`);
+    toast(`Скачано слов: ${cards.length}. Источник подписан на экране карточек.`);
+  } catch (error) {
+    toast(error?.message === 'Failed to fetch' ? 'Не удалось подключиться к GitHub. Проверь интернет и попробуй ещё раз.' : 'Не получилось загрузить набор. Проверь интернет и попробуй ещё раз.');
+    console.warn('Online vocabulary unavailable:', error?.message || 'unknown');
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Скачать до 50 слов <span>↓</span>';
+  }
+}
+
 document.querySelectorAll('[data-open]').forEach((button) => button.addEventListener('click', () => showScreen(button.dataset.open)));
-$('micButton').addEventListener('click', startListening);
+$('micButton').addEventListener('pointerdown', (event) => {
+  if (event.button !== undefined && event.button !== 0) return;
+  state.suppressMicClick = true;
+  window.setTimeout(() => { state.suppressMicClick = false; }, 600);
+  state.holdActive = true;
+  state.pendingTranscript = '';
+  try { $('micButton').setPointerCapture(event.pointerId); } catch { /* Pointer capture is not supported everywhere. */ }
+  unlockAudio();
+  startListening();
+});
+$('micButton').addEventListener('pointerup', stopListening);
+$('micButton').addEventListener('pointercancel', stopListening);
+$('micButton').addEventListener('lostpointercapture', stopListening);
+$('micButton').addEventListener('click', (event) => {
+  if (state.suppressMicClick) { state.suppressMicClick = false; event.preventDefault(); return; }
+  if (event.detail === 0) startListening();
+});
 $('speakButton').addEventListener('click', () => {
   const card = activeCard();
   if (!card || !window.speechSynthesis) return;
-  const utterance = new SpeechSynthesisUtterance(card.word);
-  utterance.lang = $('speechLanguage').value;
+  const utterance = new SpeechSynthesisUtterance(visibleWord(card));
+  utterance.lang = state.mode === 'translation' ? $('frontLanguage').value : $('speechLanguage').value;
   window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
 });
 $('typeToggle').addEventListener('click', () => { $('answerForm').hidden = !$('answerForm').hidden; if (!$('answerForm').hidden) $('answerInput').focus(); });
@@ -420,11 +691,33 @@ $('photoTab').addEventListener('click', () => setLibraryTab('photoPanel'));
 $('pasteTab').addEventListener('click', () => setLibraryTab('pastePanel'));
 $('topicTab').addEventListener('click', () => setLibraryTab('topicPanel'));
 $('shuffleButton').addEventListener('click', toggleShuffle);
-$('navShuffleButton').addEventListener('click', toggleShuffle);
 $('repeatToggle').addEventListener('change', saveState);
-$('speechLanguage').addEventListener('change', saveState);
+$('speechLanguage').addEventListener('change', () => { updateModeUI(); saveState(); renderCard(); });
+$('frontLanguage').addEventListener('change', () => { updateModeUI(); saveState(); renderCard(); });
+$('pronunciationMode').addEventListener('click', () => { state.mode = 'pronunciation'; state.reversed = false; saveState(); renderCard(); });
+$('translationMode').addEventListener('click', () => {
+  state.mode = 'translation'; state.reversed = false;
+  saveState(); renderCard();
+  if (!state.cards.some((card) => card.paired)) toast('Для перевода добавь пары, например: hello — привет.');
+});
+$('swapDirection').addEventListener('click', () => {
+  const front = $('frontLanguage').value;
+  $('frontLanguage').value = $('speechLanguage').value;
+  $('speechLanguage').value = front;
+  state.reversed = !state.reversed;
+  saveState(); renderCard();
+});
+$('clearProgressButton').addEventListener('click', () => {
+  state.progress = {};
+  saveProgress();
+  toast('История успехов очищена. Список слов остался.');
+});
+$('downloadWordsButton').addEventListener('click', downloadOnlineWords);
 $('stopButton').addEventListener('click', () => {
   window.clearTimeout(state.advanceTimer);
+  state.listening = false;
+  state.holdActive = false;
+  state.pendingTranscript = '';
   if (state.recognition) { try { state.recognition.abort(); } catch { /* Already stopped. */ } }
   state.position = state.order.length;
   renderCard();
@@ -462,7 +755,10 @@ window.addEventListener('appinstalled', () => { $('installButton').hidden = true
 window.addEventListener('beforeunload', () => { if (state.recognition) { try { state.recognition.abort(); } catch { /* Ignore cleanup errors. */ } } });
 
 loadSaved();
+try { state.progress = JSON.parse(localStorage.getItem('slovo-progress-v1') || '{}') || {}; } catch { state.progress = {}; }
+updateModeUI();
 renderCard();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
+
