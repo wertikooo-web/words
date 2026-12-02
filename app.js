@@ -650,6 +650,38 @@ async function downloadOnlineWords() {
   }
 }
 
+async function loadRomanianRussianDeck() {
+  const button = $('loadRoRuButton');
+  const [sourceCode, targetCode] = $('roRuDirection').value.split('-');
+  const localeByCode = { ro: 'ro-RO', ru: 'ru-RU' };
+  button.disabled = true;
+  button.textContent = 'Загружаю карточки…';
+  try {
+    const response = await fetch('./data/ro-ru-basics.json');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const pairs = await response.json();
+    if (!Array.isArray(pairs) || pairs.length !== 72) throw new Error('Набор карточек повреждён.');
+    const cards = pairs.map((pair) => ({
+      word: pair[sourceCode],
+      answer: pair[targetCode],
+      paired: true,
+      aliases: [],
+      answerLanguage: localeByCode[targetCode],
+      topic: 'Română ↔ Русский',
+    }));
+    $('frontLanguage').value = localeByCode[sourceCode];
+    $('speechLanguage').value = localeByCode[targetCode];
+    setDeck(cards, `Română ↔ Русский · ${sourceCode === 'ro' ? 'Română первой' : 'Русский первым'}`);
+    toast(`Загружено пар: ${cards.length}. Направление можно поменять кнопкой ↔.`);
+  } catch (error) {
+    toast(error?.message === 'Failed to fetch' ? 'Не удалось загрузить набор. Проверь интернет и попробуй ещё раз.' : 'Не удалось открыть румынско-русский набор.');
+    console.warn('Romanian-Russian deck unavailable:', error?.message || 'unknown');
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Загрузить 72 пары <span>↓</span>';
+  }
+}
+
 document.querySelectorAll('[data-open]').forEach((button) => button.addEventListener('click', () => showScreen(button.dataset.open)));
 $('micButton').addEventListener('pointerdown', (event) => {
   if (event.button !== undefined && event.button !== 0) return;
@@ -713,6 +745,7 @@ $('clearProgressButton').addEventListener('click', () => {
   toast('История успехов очищена. Список слов остался.');
 });
 $('downloadWordsButton').addEventListener('click', downloadOnlineWords);
+$('loadRoRuButton').addEventListener('click', loadRomanianRussianDeck);
 $('stopButton').addEventListener('click', () => {
   window.clearTimeout(state.advanceTimer);
   state.listening = false;

@@ -179,7 +179,7 @@
         </div>
 
         <div class="library-panel" id="topicPanel" role="tabpanel" aria-labelledby="topicTab" hidden>
-          <p class="panel-intro">Собери короткую тренировку из готовых английских слов. Для других языков добавь свой список или фото.</p>
+          <p class="panel-intro">Собери короткую тренировку из готовых английских слов или выбери румынско-русские карточки. Для других языков добавь свой список или фото.</p>
           <label class="field-label" for="topicSelect">Тема</label>
           <select class="select-field" id="topicSelect">
             <option value="daily">Каждый день</option><option value="travel">Путешествия</option><option value="food">Еда и кафе</option><option value="work">Работа</option><option value="feelings">Чувства и мнения</option>
@@ -191,6 +191,16 @@
           <p class="level-note" id="levelNote">A1 · самые нужные слова для начала</p>
           <button class="primary-button full-button" id="generateButton" type="button">Собрать карточки <span>✦</span></button>
           <p class="source-note">Встроенные слова уже находятся в приложении. Ниже можно отдельно скачать слова из открытого набора GitHub.</p>
+          <div class="online-pack">
+            <p class="field-label">Готовая колода · Română ↔ Русский</p>
+            <label class="field-label" for="roRuDirection">Показывать первым язык</label>
+            <select class="select-field" id="roRuDirection">
+              <option value="ro-ru">Română → Русский</option>
+              <option value="ru-ro">Русский → Română</option>
+            </select>
+            <button class="primary-button full-button" id="loadRoRuButton" type="button">Загрузить 72 пары <span>↓</span></button>
+            <p class="source-note">Начальный набор обычных слов и фраз. После загрузки карточки проверяют ответ голосом или текстом. Перемешивание и повтор кругами работают как обычно.</p>
+          </div>
           <div class="online-pack">
             <p class="field-label">Скачать до 50 слов из интернета</p>
             <label class="field-label" for="onlineLanguage">Язык перевода</label>
