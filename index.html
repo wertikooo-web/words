@@ -158,6 +158,12 @@
           <textarea id="wordInput" rows="8" placeholder="Слова для произношения:\nhello\nthank you\n\nПары для режима перевода:\nhello — привет\nthank you — спасибо\n\n| добавляет вариант ответа"></textarea>
           <div class="input-note"><span class="note-icon">i</span> Можно просто вставить список из заметок или сообщения.</div>
           <button class="primary-button full-button" id="loadTextButton" type="button">Добавить в карточки <span>↗</span></button>
+          <div class="file-import-row">
+            <input id="wordFileInput" type="file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json" hidden>
+            <button class="secondary-button" id="chooseWordFileButton" type="button">Загрузить файл со словами <span>↑</span></button>
+            <a class="file-example" href="./data/ro-ru-basics.csv" download="romana-russkii-72-slova.csv">Скачать пример словаря</a>
+          </div>
+          <p class="source-note">Подойдут TXT, CSV, TSV или JSON. В таблице первая колонка — слово, вторая — перевод. В TXT можно писать «слово — перевод».</p>
         </div>
 
         <div class="library-panel" id="photoPanel" role="tabpanel" aria-labelledby="photoTab" hidden>
@@ -245,4 +251,3 @@
   <script defer src="app.js"></script>
 </body>
 </html>
-

@@ -37,5 +37,7 @@
 .online-pack{margin-top:17px;padding:15px 13px 10px;border:1px solid #d1ef7833;border-radius:11px;background:#d1ef7808}
 .online-pack>.field-label:first-child{color:var(--lime);font-size:12px}
 .source-note a{color:var(--lime);text-underline-offset:2px}
+.file-import-row{display:grid;justify-items:start;gap:10px;margin-top:14px}
+.file-import-row .secondary-button{width:100%;background:#343953}
+.file-import-row .file-example{color:var(--lime);font-size:10px;text-underline-offset:3px}
 @media(max-width:560px){.practice-mode{margin-top:11px;padding:10px}.translation-options{grid-template-columns:auto minmax(75px,1fr) 34px minmax(64px,1fr);gap:5px}.translation-options select{padding:8px 5px;font-size:9px}.progress-words-card{padding:14px}}
-

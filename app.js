@@ -305,6 +305,79 @@ function parseLines(text, meta = {}) {
   return found;
 }
 
+function parseDelimitedRows(text) {
+  const rows = [];
+  let row = [], value = '', quoted = false;
+  const input = String(text || '').replace(/^\uFEFF/, '');
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index];
+    if (char === '"' && quoted && input[index + 1] === '"') { value += '"'; index += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (!quoted && (char === ',' || char === '\t' || char === ';')) { row.push(value.trim()); value = ''; }
+    else if (!quoted && (char === '\n' || char === '\r')) {
+      if (char === '\r' && input[index + 1] === '\n') index += 1;
+      row.push(value.trim()); value = '';
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+    } else value += char;
+  }
+  row.push(value.trim());
+  if (row.some(Boolean)) rows.push(row);
+  return rows;
+}
+
+function cardsFromWordFile(text, filename) {
+  const extension = String(filename || '').split('.').pop().toLowerCase();
+  if (extension === 'json' || String(text).trim().startsWith('[') || String(text).trim().startsWith('{')) {
+    const parsed = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+    const rows = Array.isArray(parsed) ? parsed : (parsed.cards || parsed.words || parsed.pairs || parsed.items);
+    if (!Array.isArray(rows)) throw new Error('JSON должен содержать список карточек.');
+    return rows.map((item) => {
+      if (typeof item === 'string') return parseLines(item)[0];
+      if (Array.isArray(item)) return { word: String(item[0] || '').trim(), answer: String(item[1] || '').trim(), paired: Boolean(item[1]), aliases: [] };
+      if (!item || typeof item !== 'object') return null;
+      const word = String(item.word ?? item.front ?? item.term ?? item.ro ?? item.ru ?? '').trim();
+      const answer = String(item.answer ?? item.back ?? item.translation ?? item.translate ??
+        (item.ro && item.ru ? (word === item.ro ? item.ru : item.ro) : '')).trim();
+      const aliases = Array.isArray(item.aliases) ? item.aliases.map(String) : [];
+      return word ? { word, answer, paired: Boolean(answer), aliases, topic: String(item.topic || ''), level: String(item.level || '') } : null;
+    }).filter((card) => card?.word);
+  }
+  const rows = parseDelimitedRows(text);
+  if (rows.length > 1) {
+    const header = rows[0].map((cell) => cell.toLowerCase());
+    const wordColumn = ['word', 'front', 'слово', 'слово 1', 'source'].find((name) => header.includes(name));
+    const answerColumn = ['answer', 'back', 'translation', 'перевод', 'слово 2', 'target'].find((name) => header.includes(name));
+    const hasHeader = Boolean(wordColumn && answerColumn) || rows[0].every((cell) => /^[a-z]{2,3}(?:-[a-z0-9]+)?$/i.test(cell));
+    const left = hasHeader ? header.indexOf(wordColumn) : 0;
+    const right = hasHeader ? header.indexOf(answerColumn) : 1;
+    const data = hasHeader ? rows.slice(1) : rows;
+    if (data.some((entry) => entry.length > 1)) {
+      return data.map((entry) => {
+        const word = String(entry[left] || '').trim();
+        const answer = String(entry[right] || '').trim();
+        return word ? { word, answer, paired: Boolean(answer), aliases: [] } : null;
+      }).filter(Boolean);
+    }
+  }
+  return parseLines(text);
+}
+
+async function importWordFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const cards = cardsFromWordFile(text, file.name);
+    if (!cards.length) throw new Error('В файле не нашёл слов. Проверь формат и попробуй ещё раз.');
+    setDeck(cards, file.name.replace(/\.[^.]+$/, '') || 'Слова из файла');
+    toast(`Загружено карточек: ${cards.length}.`);
+  } catch (error) {
+    toast(error?.message || 'Не получилось прочитать файл.');
+  } finally {
+    $('wordFileInput').value = '';
+  }
+}
+
 function setDeck(cards, name) {
   if (!cards.length) { toast('Список пустой. Добавь хотя бы одно слово.'); return; }
   const pairedCount = cards.filter((card) => card.paired && card.answer).length;
@@ -719,6 +792,8 @@ $('loadOcrButton').addEventListener('click', () => {
 });
 $('choosePhotoButton').addEventListener('click', () => $('photoInput').click());
 $('photoInput').addEventListener('change', (event) => recognisePhoto(event.target.files?.[0]));
+$('chooseWordFileButton').addEventListener('click', () => $('wordFileInput').click());
+$('wordFileInput').addEventListener('change', (event) => importWordFile(event.target.files?.[0]));
 $('photoTab').addEventListener('click', () => setLibraryTab('photoPanel'));
 $('pasteTab').addEventListener('click', () => setLibraryTab('pastePanel'));
 $('topicTab').addEventListener('click', () => setLibraryTab('topicPanel'));
@@ -794,4 +869,3 @@ renderCard();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
-
