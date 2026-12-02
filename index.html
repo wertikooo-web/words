@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171b31">
+  <meta name="description" content="Карточки для тренировки слов и произношения">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>Слово — карточки для речи</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Слово — главная">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span><b>Слово</b><small>карточки для речи</small></span>
+      </a>
+      <div class="top-actions">
+        <label class="language-chip" for="speechLanguage" title="Язык распознавания речи">
+          <span class="language-dot"></span>
+          <select id="speechLanguage" aria-label="Язык, на котором вы произносите слова">
+            <option value="en-US">English</option>
+            <option value="ro-RO">Română</option>
+            <option value="ru-RU">Русский</option>
+            <option value="es-ES">Español</option>
+            <option value="fr-FR">Français</option>
+            <option value="de-DE">Deutsch</option>
+            <option value="ja-JP">日本語</option>
+            <option value="it-IT">Italiano</option>
+          </select>
+        </label>
+        <button class="icon-button install-button" id="installButton" type="button" aria-label="Установить приложение" title="Установить приложение" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="screen active" id="practiceScreen" aria-labelledby="pageTitle">
+        <div class="practice-heading">
+          <div>
+            <p class="eyebrow"><span class="live-dot"></span> ТВОЙ ТЕМП, ТВОИ СЛОВА</p>
+            <h1 id="pageTitle">Скажи слово.<br><em>Проверь себя.</em></h1>
+          </div>
+          <button class="add-button" type="button" data-open="libraryScreen">
+            <span aria-hidden="true">＋</span><span>Мой список</span>
+          </button>
+        </div>
+
+        <div class="deck-strip">
+          <div class="deck-meta"><span class="deck-icon">✳</span><div><strong id="deckName">Мои слова</strong><small id="deckCount">0 карточек</small></div></div>
+          <div class="deck-tools">
+            <label class="switch-label" title="После последнего слова начать круг заново">
+              <input id="repeatToggle" type="checkbox" checked>
+              <span class="switch"></span><span>По кругу</span>
+            </label>
+            <button class="shuffle-button" id="shuffleButton" type="button" aria-pressed="false"><span aria-hidden="true">⤨</span><span>Вразнобой</span></button>
+          </div>
+        </div>
+
+        <section class="card-stage" aria-label="Карточка со словом">
+          <div class="stage-topline"><span id="cardPosition">Добавь слова, чтобы начать</span><span class="stage-dashes" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          <div class="flip-scene" id="flipScene">
+            <article class="flashcard" id="flashcard" aria-live="polite">
+              <div class="card-face card-front">
+                <div class="card-label"><span class="sparkle">✦</span><span id="cardCategory">ГОТОВ К СТАРТУ</span></div>
+                <div class="word-area">
+                  <p class="word-hint" id="wordHint">Загрузи список или выбери тему</p>
+                  <h2 id="wordText">Твои слова<br><span>ожидают здесь</span></h2>
+                </div>
+                <div class="card-bottom"><span id="cardLevel">ПО ТВОИМ ПРАВИЛАМ</span><button class="tiny-speak" id="speakButton" type="button" aria-label="Послушать слово" title="Послушать слово"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Zm12-2a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14"/></svg></button></div>
+              </div>
+              <div class="card-face card-back">
+                <div class="success-orbit"><span class="success-check">✓</span></div>
+                <p class="card-label">ПОПАЛ В ТОЧКУ</p>
+                <h2>Звучит!</h2>
+                <p class="recognized-line" id="recognizedText">Распознано верно</p>
+                <span class="card-back-note">Следующая карточка уже рядом</span>
+              </div>
+            </article>
+          </div>
+          <div class="card-shadow" aria-hidden="true"></div>
+          <div class="status-line" id="statusLine" role="status" aria-live="polite"><span class="status-dot"></span><span id="statusText">Нажми на микрофон и произнеси слово</span></div>
+        </section>
+
+        <section class="answer-panel" aria-label="Проверка слова">
+          <div class="mic-row">
+            <button class="mic-button" id="micButton" type="button" aria-label="Начать распознавание речи">
+              <span class="mic-ring"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8"/></svg></span>
+              <span class="mic-copy"><b id="micLabel">Скажи слово</b><small id="micSubLabel">Нажми, когда будешь готов</small></span>
+              <span class="mic-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            </button>
+            <button class="type-toggle" id="typeToggle" type="button" aria-label="Ввести ответ текстом" title="Ввести ответ текстом"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16M18 10v8m-3-4h6"/></svg></button>
+          </div>
+          <form class="text-answer" id="answerForm" hidden>
+            <label class="sr-only" for="answerInput">Введи слово</label>
+            <input id="answerInput" type="text" autocomplete="off" placeholder="Напиши, как услышал" inputmode="text">
+            <button type="submit" aria-label="Проверить ответ">↗</button>
+          </form>
+          <p class="heard-result" id="heardResult" hidden></p>
+          <div class="practice-footer"><span><kbd>⏎</kbd> ответить текстом</span><button id="stopButton" type="button">Закончить круг <span aria-hidden="true">↗</span></button></div>
+        </section>
+
+        <div class="quick-stats" aria-label="Результат">
+          <div class="stat"><span class="stat-number" id="correctCount">0</span><span>верно</span></div>
+          <div class="stat-divider"></div>
+          <div class="stat"><span class="stat-number" id="roundCount">01</span><span>круг</span></div>
+          <div class="stat-divider"></div>
+          <div class="stat"><span class="stat-number" id="streakCount">0</span><span>подряд</span></div>
+        </div>
+      </section>
+
+      <section class="screen library-screen" id="libraryScreen" aria-labelledby="libraryTitle" hidden>
+        <div class="screen-top"><button class="back-button" type="button" data-open="practiceScreen" aria-label="Назад">←</button><div><p class="eyebrow">СОБЕРИ СВОЮ КОЛОДУ</p><h1 id="libraryTitle">Мой список</h1></div><span class="library-mark">✳</span></div>
+
+        <div class="library-tabs" role="tablist" aria-label="Откуда взять слова">
+          <button class="library-tab active" id="pasteTab" type="button" role="tab" aria-selected="true" aria-controls="pastePanel">Вставить</button>
+          <button class="library-tab" id="photoTab" type="button" role="tab" aria-selected="false" aria-controls="photoPanel">Сфотографировать</button>
+          <button class="library-tab" id="topicTab" type="button" role="tab" aria-selected="false" aria-controls="topicPanel">Выбрать тему</button>
+        </div>
+
+        <div class="library-panel" id="pastePanel" role="tabpanel" aria-labelledby="pasteTab">
+          <label class="field-label" for="wordInput">Одно слово или фраза — одна строка</label>
+          <textarea id="wordInput" rows="8" placeholder="Например:\nhello\nthank you\nbeautiful\n\nМожно добавить варианты через |\nhello | hullo"></textarea>
+          <div class="input-note"><span class="note-icon">i</span> Можно просто вставить список из заметок или сообщения.</div>
+          <button class="primary-button full-button" id="loadTextButton" type="button">Добавить в карточки <span>↗</span></button>
+        </div>
+
+        <div class="library-panel" id="photoPanel" role="tabpanel" aria-labelledby="photoTab" hidden>
+          <div class="upload-zone" id="uploadZone">
+            <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+            <div class="upload-art" aria-hidden="true"><span>▤</span><i>✦</i></div>
+            <h2>Сфотографируй список</h2>
+            <p>Или выбери фото из галереи.<br>Слова появятся ниже — их можно поправить.</p>
+            <button class="secondary-button" id="choosePhotoButton" type="button">Выбрать фото <span>＋</span></button>
+          </div>
+          <div class="ocr-progress" id="ocrProgress" hidden><div class="progress-track"><span id="ocrProgressBar"></span></div><p id="ocrProgressText">Читаю фотографию…</p></div>
+          <label class="field-label" for="ocrLanguage">Язык на фотографии</label>
+          <select class="select-field" id="ocrLanguage">
+            <option value="eng">English</option><option value="rus">Русский</option><option value="ron">Română</option><option value="spa">Español</option><option value="fra">Français</option><option value="deu">Deutsch</option><option value="jpn">日本語</option><option value="ita">Italiano</option>
+          </select>
+          <label class="field-label ocr-result-label" for="ocrWords">Проверь распознанные слова</label>
+          <textarea id="ocrWords" rows="6" placeholder="После обработки фото слова появятся здесь"></textarea>
+          <button class="primary-button full-button" id="loadOcrButton" type="button">Использовать эти слова <span>↗</span></button>
+        </div>
+
+        <div class="library-panel" id="topicPanel" role="tabpanel" aria-labelledby="topicTab" hidden>
+          <p class="panel-intro">Собери короткую тренировку из готовых английских слов. Для других языков добавь свой список или фото.</p>
+          <label class="field-label" for="topicSelect">Тема</label>
+          <select class="select-field" id="topicSelect">
+            <option value="daily">Каждый день</option><option value="travel">Путешествия</option><option value="food">Еда и кафе</option><option value="work">Работа</option><option value="feelings">Чувства и мнения</option>
+          </select>
+          <label class="field-label" for="levelSelect">Уровень</label>
+          <div class="level-picker" id="levelPicker" role="group" aria-label="Выбери уровень">
+            <button type="button" data-level="A1" class="selected">A1</button><button type="button" data-level="A2">A2</button><button type="button" data-level="B1">B1</button><button type="button" data-level="B2">B2</button><button type="button" data-level="C1">C1</button><button type="button" data-level="C2">C2</button>
+          </div>
+          <p class="level-note" id="levelNote">A1 · самые нужные слова для начала</p>
+          <button class="primary-button full-button" id="generateButton" type="button">Собрать карточки <span>✦</span></button>
+          <p class="source-note">Сейчас здесь небольшая встроенная подборка для примера. Генерация новых наборов ИИ потребует подключить отдельный языковой сервис.</p>
+        </div>
+
+        <section class="saved-deck" id="savedDeckSection">
+          <div class="saved-heading"><div><p class="eyebrow">ТЕКУЩАЯ КОЛОДА</p><h2 id="savedDeckTitle">Мои слова <span id="savedDeckCount">0</span></h2></div><button class="text-button" id="clearDeckButton" type="button">Очистить</button></div>
+          <div class="saved-words" id="savedWords"><p class="empty-list">Здесь пока нет слов.</p></div>
+        </section>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Разделы приложения">
+      <button class="bottom-nav-button active" type="button" data-open="practiceScreen"><span>◌</span><small>Тренировка</small></button>
+      <button class="bottom-nav-button" type="button" data-open="libraryScreen"><span>＋</span><small>Мои слова</small></button>
+      <button class="bottom-nav-button" type="button" id="navShuffleButton"><span>⤨</span><small>Перемешать</small></button>
+    </nav>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
